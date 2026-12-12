@@ -60,6 +60,32 @@ async function getSession(id) {
   if (!session) throw new Error("Browser session not found. Create a new session.");
   return session;
 }
+app.get("/", (_req, res) => {
+  res.type("html").send(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BrowseX Browser Engine</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#111214;color:#e8e8e8;font:15px Arial,sans-serif;display:grid;place-items:center}
+main{width:min(560px,calc(100% - 36px));padding:34px;background:#1b1c1f;border:1px solid #34363a;border-radius:12px}
+h1{font-size:28px;margin:0 0 10px}p{color:#aeb0b5;line-height:1.6}
+.status{display:flex;align-items:center;gap:9px;margin:24px 0;padding:13px;background:#242629;border-radius:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:#35c878}
+a{display:inline-block;margin-top:10px;padding:11px 16px;background:#e8e8e8;color:#151515;text-decoration:none;border-radius:6px;font-weight:600}
+small{display:block;margin-top:22px;color:#777}
+</style>
+</head>
+<body><main>
+<h1>BrowseX</h1>
+<p>Remote Chromium browser engine</p>
+<div class="status"><span class="dot"></span><strong>Engine is online</strong></div>
+<p>This address runs the browser engine API. Open the BrowseX website to use the browser interface.</p>
+<a href="https://flexworks-lab.github.io/BrowserX/">Open BrowseX</a>
+<small>Service status: <a href="/health" style="display:inline;padding:0;background:none;color:#aaa;text-decoration:underline;font-weight:400">Health check</a></small>
+</main></body></html>`);
+});
 app.get("/health", (_req, res) => res.json({ ok: true, name: "BrowseX Browser Engine", sessions: sessions.size }));
 app.post("/api/sessions", requireAuth, async (req, res) => {
   try {
