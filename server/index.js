@@ -66,7 +66,7 @@ app.post("/api/sessions", requireAuth, async (req, res) => {
     const page = pages[0] || await context.newPage();
     const session = { id, context, activePage: page, sockets: new Set(), stream: null, closed: false };
     sessions.set(id, session);
-    context.on("page", () => broadcastTabs(session));
+    context.on("page", async page => { session.activePage = page; await broadcastTabs(session); });
     page.on("download", download => broadcast(session, { type: "download", filename: download.suggestedFilename() }));
     res.json({ id, websocket: "/ws/" + id, tabs: await tabList(session) });
   } catch (error) {
