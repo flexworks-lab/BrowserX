@@ -49,7 +49,7 @@ function safeUrl(input) {
   if (!/^https?:\/\//i.test(value)) {
     value = /^[\w.-]+\.[a-z]{2,}(:\d+)?([/].*)?$/i.test(value)
       ? "https://" + value
-      : "https://duckduckgo.com/?q=" + encodeURIComponent(value);
+      : "https://www.bing.com/search?q=" + encodeURIComponent(value);
   }
   const url = new URL(value);
   if (!["http:", "https:"].includes(url.protocol)) throw new Error("Only HTTP and HTTPS pages are supported.");
@@ -150,21 +150,22 @@ async function activatePage(session, page) {
   await sendFrame(session);
 }
 async function sendFrame(session) {
-  if (session.closed || !session.activePage || session.activePage.isClosed()) return;
+  if (session.closed || session.frameBusy || !session.activePage || session.activePage.isClosed()) return;
+  session.frameBusy = true;
   try {
     const page = session.activePage;
-    const image = await page.screenshot({ type: "jpeg", quality: 75, timeout: 10000 });
+    const image = await page.screenshot({ type: "jpeg", quality: 65, timeout: 5000 });
     const meta = JSON.stringify({ type: "frame", width: page.viewportSize()?.width || 1440, height: page.viewportSize()?.height || 900 });
     for (const ws of session.sockets) if (ws.readyState === WebSocket.OPEN) {
       ws.send(meta);
       ws.send(image, { binary: true });
     }
-  } catch {}
+  } catch {} finally { session.frameBusy = false; }
 }
 async function handleCommand(session, msg) {
   const page = session.activePage;
   switch (msg.action) {
-    case "navigate": if (msg.url === "about:blank") { await page.goto("about:blank"); } else { await page.goto(safeUrl(msg.url), { waitUntil: "domcontentloaded", timeout: 45000 }); } break;
+    case "navigate": if (msg.url === "about:blank") { await page.goto("about:blank"); } else { await page.goto(safeUrl(msg.url), { waitUntil: "domcontentloaded", timeout: 25000 }); } break;
     case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {}); break;
     case "forward": await page.goForward({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {}); break;
     case "reload": await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 }); break;
@@ -206,7 +207,7 @@ server.on("upgrade", async (req, socket, head) => {
     ws.on("close", () => { session.sockets.delete(ws); session.lastActivityAt = Date.now(); });
     ws.send(JSON.stringify({ type: "connected", tabs: await tabList(session), active: session.context.pages().indexOf(session.activePage) }));
     sendFrame(session);
-    if (!session.stream) session.stream = setInterval(() => sendFrame(session), 350);
+    if (!session.stream) session.stream = setInterval(() => sendFrame(session), 1000);
   });
 });
 app.delete("/api/sessions/:id", requireAuth, async (req, res) => {
