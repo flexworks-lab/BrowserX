@@ -120,7 +120,7 @@ app.post("/api/sessions", requireAuth, async (req, res) => {
       headless: true,
       viewport: { width: 1440, height: 900 },
       acceptDownloads: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"]
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
     const pages = context.pages();
     const page = pages[0] || await context.newPage();
@@ -153,7 +153,7 @@ async function sendFrame(session) {
   if (session.closed || !session.activePage || session.activePage.isClosed()) return;
   try {
     const page = session.activePage;
-    const image = await page.screenshot({ type: "jpeg", quality: 65, timeout: 5000 });
+    const image = await page.screenshot({ type: "jpeg", quality: 75, timeout: 10000 });
     const meta = JSON.stringify({ type: "frame", width: page.viewportSize()?.width || 1440, height: page.viewportSize()?.height || 900 });
     for (const ws of session.sockets) if (ws.readyState === WebSocket.OPEN) {
       ws.send(meta);
@@ -171,7 +171,9 @@ async function handleCommand(session, msg) {
     case "newTab": { const p = await session.context.newPage(); await activatePage(session, p); break; }
     case "switchTab": { const p = session.context.pages()[Number(msg.index)]; if (p) await activatePage(session, p); break; }
     case "closeTab": { const pages = session.context.pages(); if (pages.length > 1) { const p = pages[Number(msg.index)]; if (p) await p.close(); session.activePage = session.context.pages()[Math.max(0, Number(msg.index) - 1)]; await activatePage(session, session.activePage); } break; }
-    case "click": await page.mouse.click(Number(msg.x), Number(msg.y), { button: msg.button || "left" }); break;
+    case "click": await page.mouse.click(Number(msg.x), Number(msg.y), { button: msg.button || "left", clickCount: Number(msg.clickCount) || 1 }); break;
+    case "mouseDown": await page.mouse.move(Number(msg.x), Number(msg.y)); await page.mouse.down({ button: msg.button || "left" }); break;
+    case "mouseUp": await page.mouse.move(Number(msg.x), Number(msg.y)); await page.mouse.up({ button: msg.button || "left" }); break;
     case "move": await page.mouse.move(Number(msg.x), Number(msg.y)); break;
     case "scroll": await page.mouse.wheel(Number(msg.dx || 0), Number(msg.dy || 0)); break;
     case "type": await page.keyboard.insertText(String(msg.text || "").slice(0, 5000)); break;
