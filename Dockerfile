@@ -6,4 +6,4 @@ COPY server ./server
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
-CMD ["xvfb-run","-a","npm","start"]
+CMD ["npm","start"]
