@@ -1,22 +1,25 @@
-# BrowserX
+# BrowseX
 
-A browser-like experience that runs inside your browser, built as a static site and hosted with GitHub Pages.
+BrowseX is a browser interface hosted on GitHub Pages, backed by a real Chromium browser service.
 
-## Features
-- Multi-tab interface
-- Address bar with URL and web search support
-- Back, forward, reload, and home controls
-- Local bookmarks and browsing history
-- Responsive dark interface
-- Keyboard shortcuts: Ctrl/⌘+L, Ctrl/⌘+T, Ctrl/⌘+W
+## Architecture
+- GitHub Pages serves the static browser interface.
+- The Node.js service in `server/` runs real headless Chromium using Playwright.
+- The page is streamed to BrowseX over WebSocket; mouse, keyboard and navigation events are sent back to Chromium.
+- CAPTCHA and sign-in challenges are shown in the remote browser. The user completes them manually.
 
-## Important limitation
-BrowserX uses an iframe to display websites. Many sites (including major search engines and sites with sign-in flows) block being embedded by external websites using browser security headers. Those sites cannot be forced to load in an iframe by a static GitHub Pages app. This is not a full browser engine or a proxy; use the external browser for blocked sites.
+## Deploy the browser engine
+1. Deploy this repository to Railway as a Docker service (the included `Dockerfile`).
+2. Add a persistent volume mounted at `/data`.
+3. Set these variables:
+   - `BROWSEX_API_KEY`: a long random secret (keep it private).
+   - `ALLOWED_ORIGINS`: `https://flexworks-lab.github.io`
+   - `BROWSER_DATA_DIR`: `/data/profiles`
+   - `MAX_SESSIONS`: `3` (increase only after checking memory capacity).
+4. Generate a public domain for port `3000`.
+5. In BrowseX, open Settings and enter the service URL and API key.
 
-## Deploy
-GitHub Actions deploys the repository root to GitHub Pages on every push to `main`. In repository Settings → Pages, select **GitHub Actions** as the build and deployment source if it is not already selected.
+Do not publish the API key in this repository or in a public issue.
 
-## Privacy
-Bookmarks and history are stored in this browser's local storage on this device.
-
-Deployment workflow is configured in `.github/workflows/pages.yml`.
+## Important
+This is a remote browser, not an iframe proxy. It can display sites that prohibit iframe embedding because Chromium loads them as normal top-level pages. CAPTCHA is not bypassed or solved automatically; it remains interactive for the user. Some services, including Google, may still apply their own security checks to remote or unusual sign-in sessions.
