@@ -18,3 +18,5 @@ GitHub Actions deploys the repository root to GitHub Pages on every push to `mai
 
 ## Privacy
 Bookmarks and history are stored in this browser's local storage on this device.
+
+Deployment workflow is configured in `.github/workflows/pages.yml`.
