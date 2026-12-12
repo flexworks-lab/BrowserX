@@ -55,6 +55,28 @@ function safeUrl(input) {
   if (!["http:", "https:"].includes(url.protocol)) throw new Error("Only HTTP and HTTPS pages are supported.");
   return url.toString();
 }
+async function closeSession(session) {
+  if (!session || session.closed) return;
+  session.closed = true;
+  if (session.stream) clearInterval(session.stream);
+  for (const ws of session.sockets) {
+    try { ws.close(1000, "Session expired"); } catch {}
+  }
+  await session.context.close().catch(() => {});
+  sessions.delete(session.id);
+}
+async function reapIdleSessions() {
+  const now = Date.now();
+  const idleLimit = 60 * 1000;
+  for (const session of sessions.values()) {
+    const idleSince = session.lastActivityAt || session.createdAt || now;
+    if (session.sockets.size === 0 && now - idleSince > idleLimit) {
+      await closeSession(session);
+    }
+  }
+}
+setInterval(() => { reapIdleSessions().catch(error => console.error("Session cleanup failed:", error)); }, 15000).unref();
+
 async function getSession(id) {
   const session = sessions.get(id);
   if (!session) throw new Error("Browser session not found. Create a new session.");
@@ -89,7 +111,8 @@ small{display:block;margin-top:22px;color:#777}
 app.get("/health", (_req, res) => res.json({ ok: true, name: "BrowseX Browser Engine", sessions: sessions.size }));
 app.post("/api/sessions", requireAuth, async (req, res) => {
   try {
-    if (sessions.size >= Number(process.env.MAX_SESSIONS || 5)) return res.status(429).json({ error: "Browser is busy. Try again later." });
+    await reapIdleSessions();
+    if (sessions.size >= Number(process.env.MAX_SESSIONS || 1)) return res.status(429).json({ error: "Browser is busy. Another browser session is active. Close its BrowseX tab and wait a minute, then retry." });
     await fs.mkdir(DATA_DIR, { recursive: true });
     const id = crypto.randomUUID();
     const profileDir = path.join(DATA_DIR, id);
@@ -101,7 +124,7 @@ app.post("/api/sessions", requireAuth, async (req, res) => {
     });
     const pages = context.pages();
     const page = pages[0] || await context.newPage();
-    const session = { id, context, activePage: page, sockets: new Set(), stream: null, closed: false };
+    const session = { id, context, activePage: page, sockets: new Set(), stream: null, closed: false, createdAt: Date.now(), lastActivityAt: Date.now() };
     sessions.set(id, session);
     context.on("page", async page => { session.activePage = page; await broadcastTabs(session); });
     page.on("download", download => broadcast(session, { type: "download", filename: download.suggestedFilename() }));
@@ -172,11 +195,13 @@ server.on("upgrade", async (req, socket, head) => {
   if (!session) { socket.write("HTTP/1.1 404 Not Found\r\n\r\n"); socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, async ws => {
     session.sockets.add(ws);
+    session.lastActivityAt = Date.now();
     ws.on("message", async raw => {
-      try { const msg = JSON.parse(raw.toString()); await handleCommand(session, msg); }
+      try { const msg = JSON.parse(raw.toString()); await handleCommand(session, msg);
+      session.lastActivityAt = Date.now(); }
       catch (error) { ws.send(JSON.stringify({ type: "error", message: error.message })); }
     });
-    ws.on("close", () => session.sockets.delete(ws));
+    ws.on("close", () => { session.sockets.delete(ws); session.lastActivityAt = Date.now(); });
     ws.send(JSON.stringify({ type: "connected", tabs: await tabList(session), active: session.context.pages().indexOf(session.activePage) }));
     sendFrame(session);
     if (!session.stream) session.stream = setInterval(() => sendFrame(session), 350);
@@ -185,11 +210,7 @@ server.on("upgrade", async (req, socket, head) => {
 app.delete("/api/sessions/:id", requireAuth, async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.json({ ok: true });
-  session.closed = true;
-  if (session.stream) clearInterval(session.stream);
-  for (const ws of session.sockets) ws.close();
-  await session.context.close().catch(() => {});
-  sessions.delete(req.params.id);
+  await closeSession(session);
   res.json({ ok: true });
 });
 server.listen(PORT, "0.0.0.0", () => console.log("BrowseX browser engine listening on " + PORT));
