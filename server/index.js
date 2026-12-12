@@ -117,7 +117,7 @@ app.post("/api/sessions", requireAuth, async (req, res) => {
     const id = crypto.randomUUID();
     const profileDir = path.join(DATA_DIR, id);
     const context = await chromium.launchPersistentContext(profileDir, {
-      headless: true,
+      headless: false,
       viewport: { width: 1440, height: 900 },
       acceptDownloads: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
