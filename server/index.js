@@ -7,11 +7,11 @@ import { WebSocketServer, WebSocket } from "ws";
 import { chromium } from "playwright";
 
 const app = express();
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "1mb" }));\napp.use((req, res, next) => {\n  const origin = req.headers.origin;\n  if (origin && originAllowed(origin)) {\n    res.setHeader("Access-Control-Allow-Origin", origin);\n    res.setHeader("Vary", "Origin");\n    res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-browsex-key");\n    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");\n  }\n  if (req.method === "OPTIONS") return res.sendStatus(204);\n  next();\n});
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 const PORT = Number(process.env.PORT || 3000);
-const API_KEY = process.env.BROWSEX_API_KEY || process.env.BROWSEX_API_KEY;
+const API_KEY = process.env.BROWSEX_API_KEY;
 const ORIGINS = (process.env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
 const DATA_DIR = process.env.BROWSER_DATA_DIR || "/data/profiles";
 const sessions = new Map();
@@ -19,7 +19,7 @@ const sessions = new Map();
 function authorized(req) {
   if (!API_KEY) return false;
   const key = req.headers["x-browsex-key"] || req.query.key;
-  return typeof key === "string" && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(API_KEY));
+  return typeof key === "string" && key.length === API_KEY.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(API_KEY));
 }
 function originAllowed(origin) {
   if (!origin) return true;
@@ -66,7 +66,7 @@ app.post("/api/sessions", requireAuth, async (req, res) => {
     const page = pages[0] || await context.newPage();
     const session = { id, context, activePage: page, sockets: new Set(), stream: null, closed: false };
     sessions.set(id, session);
-    page.on("page", () => broadcastTabs(session));
+    context.on("page", () => broadcastTabs(session));
     page.on("download", download => broadcast(session, { type: "download", filename: download.suggestedFilename() }));
     res.json({ id, websocket: "/ws/" + id, tabs: await tabList(session) });
   } catch (error) {
@@ -104,7 +104,7 @@ async function sendFrame(session) {
 async function handleCommand(session, msg) {
   const page = session.activePage;
   switch (msg.action) {
-    case "navigate": await page.goto(safeUrl(msg.url), { waitUntil: "domcontentloaded", timeout: 45000 }); break;
+    case "navigate": if (msg.url === "about:blank") { await page.goto("about:blank"); } else { await page.goto(safeUrl(msg.url), { waitUntil: "domcontentloaded", timeout: 45000 }); } break;
     case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {}); break;
     case "forward": await page.goForward({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {}); break;
     case "reload": await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 }); break;
