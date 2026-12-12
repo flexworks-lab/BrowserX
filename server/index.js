@@ -144,7 +144,7 @@ server.on("upgrade", async (req, socket, head) => {
   }
   const session = sessions.get(id);
   if (!session) { socket.write("HTTP/1.1 404 Not Found\r\n\r\n"); socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, ws => {
+  wss.handleUpgrade(req, socket, head, async ws => {
     session.sockets.add(ws);
     ws.on("message", async raw => {
       try { const msg = JSON.parse(raw.toString()); await handleCommand(session, msg); }
